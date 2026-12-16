@@ -8119,7 +8119,12 @@ function dbg(text) {
       if (window.__wgGyro)
         return;
   
-      window.__wgGyro = { x: 0, y: 0, ready: false, started: false };
+      window.__wgGyro = { x: 0, y: 0, ready: false, started: false, requesting: false };
+  
+      // TEMP diagnostics for the iOS gyroscope fix - remove once it is confirmed on devices.
+      var log = function (message) { console.log('[WGGyro] ' + message); };
+      var inIframe = false;
+      try { inIframe = window.self !== window.top; } catch (e) { inIframe = true; }
   
       // The event axes are fixed to the device, so they have to be rotated by the screen angle to mean
       // "right" and "away from the player" no matter which way the phone is held - which is what makes
@@ -8137,11 +8142,17 @@ function dbg(text) {
         if (!g || g.x === null || g.y === null || g.z === null)
           return;
   
-        // The web reports the reaction to gravity, Unity's GravitySensor reports gravity itself, so the
-        // vector is negated here to keep both platforms on the same signs.
-        var x = -g.x;
-        var y = -g.y;
-        var z = -g.z;
+        // The spec (and Android) reports the reaction to gravity, Unity's GravitySensor reports gravity
+        // itself, so the vector is negated to keep both on the same signs. iOS WebKit already reports
+        // it the other way round, so there it is taken as is.
+        var sign = isIOS ? 1 : -1;
+        var x = sign * g.x;
+        var y = sign * g.y;
+        var z = sign * g.z;
+  
+        if (!window.__wgGyro.ready)
+          log('first devicemotion: raw g=(' + g.x.toFixed(2) + ', ' + g.y.toFixed(2) + ', ' + g.z.toFixed(2)
+            + '), screen angle ' + screenAngle() + ', iOS sign ' + isIOS);
   
         var length = Math.sqrt(x * x + y * y + z * z);
         if (length < 0.0001)
@@ -8167,10 +8178,16 @@ function dbg(text) {
           return;
         window.__wgGyro.started = true;
         window.addEventListener('devicemotion', onMotion, true);
+        log('listening to devicemotion');
       }
   
+      // Only iOS WebKit (Safari and every other iOS browser) gates the sensors behind a permission.
       var needsPermission = typeof DeviceMotionEvent !== 'undefined'
         && typeof DeviceMotionEvent.requestPermission === 'function';
+      var isIOS = needsPermission;
+  
+      log('init: DeviceMotionEvent ' + (typeof DeviceMotionEvent !== 'undefined') + ', needs permission '
+        + needsPermission + ', in iframe ' + inIframe + ', secure context ' + window.isSecureContext);
   
       if (!needsPermission) {
         start();
@@ -8179,17 +8196,32 @@ function dbg(text) {
   
       // iOS Safari only grants sensor access from inside a genuine user gesture, and Unity's own event
       // loop is not synchronous enough to relay one - so this waits for the page's own next tap
-      // instead of asking the host page to coordinate it.
-      var grant = function () {
-        document.removeEventListener('pointerdown', grant, true);
-        document.removeEventListener('click', grant, true);
+      // instead of asking the host page to coordinate it. A touch pointerdown is not a gesture to
+      // WebKit (the request is rejected there), touchend and click are; a rejected request keeps the
+      // listeners so the next tap tries again.
+      var events = ['touchend', 'click'];
+      var stopListening = function () {
+        events.forEach(function (name) { document.removeEventListener(name, grant, true); });
+      };
+      var grant = function (e) {
+        if (window.__wgGyro.started || window.__wgGyro.requesting)
+          return;
+  
+        window.__wgGyro.requesting = true;
+        log('requesting permission on ' + e.type);
         DeviceMotionEvent.requestPermission().then(function (state) {
+          window.__wgGyro.requesting = false;
+          log('permission ' + state);
+          // A denial sticks until the page reloads, so asking again would only repeat it.
+          stopListening();
           if (state === 'granted')
             start();
-        }).catch(function () {});
+        }).catch(function (error) {
+          window.__wgGyro.requesting = false;
+          log('permission request failed, retrying on the next tap: ' + error);
+        });
       };
-      document.addEventListener('pointerdown', grant, true);
-      document.addEventListener('click', grant, true);
+      events.forEach(function (name) { document.addEventListener(name, grant, true); });
     }
 
   function _WGGyroscopeIsReady() {
@@ -18584,9 +18616,13 @@ var dynCall_viffiii = Module["dynCall_viffiii"] = createExportWrapper("dynCall_v
 /** @type {function(...*):?} */
 var dynCall_iifii = Module["dynCall_iifii"] = createExportWrapper("dynCall_iifii");
 /** @type {function(...*):?} */
+var dynCall_ffffi = Module["dynCall_ffffi"] = createExportWrapper("dynCall_ffffi");
+/** @type {function(...*):?} */
 var dynCall_fiifi = Module["dynCall_fiifi"] = createExportWrapper("dynCall_fiifi");
 /** @type {function(...*):?} */
 var dynCall_viffii = Module["dynCall_viffii"] = createExportWrapper("dynCall_viffii");
+/** @type {function(...*):?} */
+var dynCall_viiiffi = Module["dynCall_viiiffi"] = createExportWrapper("dynCall_viiiffi");
 /** @type {function(...*):?} */
 var dynCall_iiiffi = Module["dynCall_iiiffi"] = createExportWrapper("dynCall_iiiffi");
 /** @type {function(...*):?} */
@@ -18601,6 +18637,8 @@ var dynCall_iifiiiiii = Module["dynCall_iifiiiiii"] = createExportWrapper("dynCa
 var dynCall_iifiiiii = Module["dynCall_iifiiiii"] = createExportWrapper("dynCall_iifiiiii");
 /** @type {function(...*):?} */
 var dynCall_iiffiiiii = Module["dynCall_iiffiiiii"] = createExportWrapper("dynCall_iiffiiiii");
+/** @type {function(...*):?} */
+var dynCall_iiififii = Module["dynCall_iiififii"] = createExportWrapper("dynCall_iiififii");
 /** @type {function(...*):?} */
 var dynCall_iiififi = Module["dynCall_iiififi"] = createExportWrapper("dynCall_iiififi");
 /** @type {function(...*):?} */
@@ -18699,8 +18737,6 @@ var dynCall_vffffffii = Module["dynCall_vffffffii"] = createExportWrapper("dynCa
 var dynCall_vffffii = Module["dynCall_vffffii"] = createExportWrapper("dynCall_vffffii");
 /** @type {function(...*):?} */
 var dynCall_vfiii = Module["dynCall_vfiii"] = createExportWrapper("dynCall_vfiii");
-/** @type {function(...*):?} */
-var dynCall_ffffi = Module["dynCall_ffffi"] = createExportWrapper("dynCall_ffffi");
 /** @type {function(...*):?} */
 var dynCall_fdi = Module["dynCall_fdi"] = createExportWrapper("dynCall_fdi");
 /** @type {function(...*):?} */
@@ -18833,8 +18869,6 @@ var dynCall_viiffii = Module["dynCall_viiffii"] = createExportWrapper("dynCall_v
 var dynCall_fifii = Module["dynCall_fifii"] = createExportWrapper("dynCall_fifii");
 /** @type {function(...*):?} */
 var dynCall_vifffii = Module["dynCall_vifffii"] = createExportWrapper("dynCall_vifffii");
-/** @type {function(...*):?} */
-var dynCall_viiiffi = Module["dynCall_viiiffi"] = createExportWrapper("dynCall_viiiffi");
 /** @type {function(...*):?} */
 var dynCall_viiifffi = Module["dynCall_viiifffi"] = createExportWrapper("dynCall_viiifffi");
 /** @type {function(...*):?} */
@@ -20063,6 +20097,17 @@ function invoke_di(index,a1) {
   }
 }
 
+function invoke_iiif(index,a1,a2,a3) {
+  var sp = stackSave();
+  try {
+    return dynCall_iiif(index,a1,a2,a3);
+  } catch(e) {
+    stackRestore(sp);
+    if (!(e instanceof EmscriptenEH)) throw e;
+    _setThrew(1, 0);
+  }
+}
+
 function invoke_viiff(index,a1,a2,a3,a4) {
   var sp = stackSave();
   try {
@@ -20100,17 +20145,6 @@ function invoke_fif(index,a1,a2) {
   var sp = stackSave();
   try {
     return dynCall_fif(index,a1,a2);
-  } catch(e) {
-    stackRestore(sp);
-    if (!(e instanceof EmscriptenEH)) throw e;
-    _setThrew(1, 0);
-  }
-}
-
-function invoke_iiif(index,a1,a2,a3) {
-  var sp = stackSave();
-  try {
-    return dynCall_iiif(index,a1,a2,a3);
   } catch(e) {
     stackRestore(sp);
     if (!(e instanceof EmscriptenEH)) throw e;
