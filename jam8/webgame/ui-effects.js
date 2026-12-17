@@ -254,11 +254,34 @@ window.webgameLockLandscape = function() {
         }, delay);
     }
 
+    // iOS shows its motion-sensor prompt only from inside a user gesture. Asking here, before the
+    // game is on screen, keeps the prompt from freezing a running scene; the game's WGGyroscope
+    // bridge reads window.__wgMotionPermission instead of asking again.
+    function requestMotionPermission() {
+        if (typeof DeviceMotionEvent === 'undefined'
+            || typeof DeviceMotionEvent.requestPermission !== 'function') return;
+        // on a warm cache the game may have booted and asked on this same tap already
+        if (window.__wgMotionPermission === 'pending' || window.__wgMotionPermission === 'granted') return;
+        window.__wgMotionPermission = 'pending';
+        try {
+            window.__wgMotionPermissionPromise = DeviceMotionEvent.requestPermission().then(function(state) {
+                window.__wgMotionPermission = state;
+                return state;
+            }, function() {
+                window.__wgMotionPermission = 'failed';
+                return 'failed';
+            });
+        } catch (e) {
+            window.__wgMotionPermission = 'failed';
+        }
+    }
+
     function onPlay() {
         if (userStarted) return;
         userStarted = true;
         startedAt = new Date().getTime();
-        // both of these must happen inside the gesture handler
+        // all of these must happen inside the gesture handler
+        requestMotionPermission();
         if (typeof window.webgameGoFullscreen === 'function') window.webgameGoFullscreen();
         if (typeof window.webgameHideIosHint === 'function') window.webgameHideIosHint();
         releaseEngineAudio();
