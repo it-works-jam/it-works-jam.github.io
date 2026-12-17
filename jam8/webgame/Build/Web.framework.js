@@ -7806,6 +7806,46 @@ function dbg(text) {
       return buffer;
     }
 
+  function _WGGetSafeAreaInset(side) {
+      try {
+        // inside an iframe env() is always zero: only the top page owns the viewport
+        if (window.self !== window.top)
+          return -1;
+        if (!window.CSS || !CSS.supports || !CSS.supports('padding-top: env(safe-area-inset-top)'))
+          return -1;
+  
+        var probe = window.__wgSafeAreaProbe;
+        if (!probe) {
+          probe = document.createElement('div');
+          probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'
+            + 'padding:env(safe-area-inset-top) env(safe-area-inset-right) '
+            + 'env(safe-area-inset-bottom) env(safe-area-inset-left);';
+          document.body.appendChild(probe);
+          window.__wgSafeAreaProbe = probe;
+        }
+  
+        var style = getComputedStyle(probe);
+        var paddings = [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft];
+        var cssPixels = parseFloat(paddings[side]) || 0;
+  
+        // the canvas backing store is scaled by devicePixelRatio (and maybe a render scale),
+        // so the ratio is taken from the canvas itself
+        var canvas = Module.canvas;
+        var scale = canvas && canvas.clientWidth > 0 ? canvas.width / canvas.clientWidth : (window.devicePixelRatio || 1);
+        return cssPixels * scale;
+      } catch (e) {
+        return -1;
+      }
+    }
+
+  function _WGGetScreenAspect() {
+      var w = window.screen ? window.screen.width : 0;
+      var h = window.screen ? window.screen.height : 0;
+      if (!w || !h)
+        return 0;
+      return Math.max(w, h) / Math.min(w, h);
+    }
+
   function _WGGyroscopeGetTiltX() {
       return (window.__wgGyro && window.__wgGyro.ready) ? window.__wgGyro.x : 0;
     }
@@ -7819,11 +7859,6 @@ function dbg(text) {
         return;
   
       window.__wgGyro = { x: 0, y: 0, ready: false, started: false };
-  
-      // TEMP diagnostics for the iOS gyroscope fix - remove once it is confirmed on devices.
-      var log = function (message) { console.log('[WGGyro] ' + message); };
-      var inIframe = false;
-      try { inIframe = window.self !== window.top; } catch (e) { inIframe = true; }
   
       // The event axes are fixed to the device, so they have to be rotated by the screen angle to mean
       // "right" and "away from the player" no matter which way the phone is held - which is what makes
@@ -7849,10 +7884,6 @@ function dbg(text) {
         var y = sign * g.y;
         var z = sign * g.z;
   
-        if (!window.__wgGyro.ready)
-          log('first devicemotion: raw g=(' + g.x.toFixed(2) + ', ' + g.y.toFixed(2) + ', ' + g.z.toFixed(2)
-            + '), screen angle ' + screenAngle() + ', iOS sign ' + isIOS);
-  
         var length = Math.sqrt(x * x + y * y + z * z);
         if (length < 0.0001)
           return;
@@ -7877,7 +7908,6 @@ function dbg(text) {
           return;
         window.__wgGyro.started = true;
         window.addEventListener('devicemotion', onMotion, true);
-        log('listening to devicemotion');
       }
   
       // Only iOS WebKit (Safari and every other iOS browser) gates the sensors behind a permission.
@@ -7885,28 +7915,22 @@ function dbg(text) {
         && typeof DeviceMotionEvent.requestPermission === 'function';
       var isIOS = needsPermission;
   
-      log('init: DeviceMotionEvent ' + (typeof DeviceMotionEvent !== 'undefined') + ', needs permission '
-        + needsPermission + ', in iframe ' + inIframe + ', secure context ' + window.isSecureContext);
-  
       if (!needsPermission) {
         start();
         return;
       }
   
-      // iOS Safari only grants sensor access from inside a genuine user gesture, and Unity's own event
-      // loop is not synchronous enough to relay one - so this waits for the page's own next tap
-      // instead of asking the host page to coordinate it. A touch pointerdown is not a gesture to
-      // WebKit (the request is rejected there), touchend and click are; a rejected request keeps the
-      // listeners so the next tap tries again.
-      // The host page asks on its own Play button, before the game is on screen, because the prompt
-      // freezes a running scene; window.__wgMotionPermission and its promise are shared with it
-      // (ui-effects.js in the JamHub repo), so whoever asks first is the only one who asks.
+      // iOS Safari only grants sensor access from inside a genuine user gesture. The host page asks on
+      // its own Play button, before the game is on screen, because the prompt freezes a running scene;
+      // window.__wgMotionPermission and its promise are shared with it (ui-effects.js in the JamHub
+      // repo), so whoever asks first is the only one who asks. Without a host answer this falls back to
+      // the page's next tap: touchend and click count as gestures to WebKit, a touch pointerdown does
+      // not, and a rejected request keeps the listeners so the next tap tries again.
       var events = ['touchend', 'click'];
       var stopListening = function () {
         events.forEach(function (name) { document.removeEventListener(name, grant, true); });
       };
       var settle = function (state) {
-        log('permission ' + state);
         if (state === 'failed')
           return false;
   
@@ -7916,17 +7940,15 @@ function dbg(text) {
           start();
         return true;
       };
-      var grant = function (e) {
+      var grant = function () {
         if (window.__wgGyro.started || window.__wgMotionPermission === 'pending')
           return;
   
         window.__wgMotionPermission = 'pending';
-        log('requesting permission on ' + e.type);
         window.__wgMotionPermissionPromise = DeviceMotionEvent.requestPermission().then(function (state) {
           window.__wgMotionPermission = state;
           return state;
-        }, function (error) {
-          log('permission request failed, retrying on the next tap: ' + error);
+        }, function () {
           window.__wgMotionPermission = 'failed';
           return 'failed';
         });
@@ -7934,7 +7956,6 @@ function dbg(text) {
       };
   
       var hostState = window.__wgMotionPermission;
-      log('host page permission state: ' + hostState);
       if (hostState === 'granted' || hostState === 'denied') {
         settle(hostState);
         return;
@@ -17505,6 +17526,8 @@ var wasmImports = {
   "JS_WebPlayer_FinishInitialization": _JS_WebPlayer_FinishInitialization,
   "WGCanVibrate": _WGCanVibrate,
   "WGGetPlatformInfo": _WGGetPlatformInfo,
+  "WGGetSafeAreaInset": _WGGetSafeAreaInset,
+  "WGGetScreenAspect": _WGGetScreenAspect,
   "WGGyroscopeGetTiltX": _WGGyroscopeGetTiltX,
   "WGGyroscopeGetTiltY": _WGGyroscopeGetTiltY,
   "WGGyroscopeInit": _WGGyroscopeInit,
@@ -18319,9 +18342,9 @@ var dynCall_iiffii = Module["dynCall_iiffii"] = createExportWrapper("dynCall_iif
 /** @type {function(...*):?} */
 var dynCall_iiiiifii = Module["dynCall_iiiiifii"] = createExportWrapper("dynCall_iiiiifii");
 /** @type {function(...*):?} */
-var dynCall_viffiifi = Module["dynCall_viffiifi"] = createExportWrapper("dynCall_viffiifi");
-/** @type {function(...*):?} */
 var dynCall_vifii = Module["dynCall_vifii"] = createExportWrapper("dynCall_vifii");
+/** @type {function(...*):?} */
+var dynCall_viffiifi = Module["dynCall_viffiifi"] = createExportWrapper("dynCall_viffiifi");
 /** @type {function(...*):?} */
 var dynCall_viffiii = Module["dynCall_viffiii"] = createExportWrapper("dynCall_viffiii");
 /** @type {function(...*):?} */
