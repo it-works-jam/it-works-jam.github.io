@@ -12,16 +12,37 @@
     'width=device-width, height=device-height, initial-scale=1.0, ' +
     'user-scalable=no, shrink-to-fit=yes, viewport-fit=cover');
 
-  createUnityInstance(document.querySelector('#unity-canvas'), {
+  // Phones read ASTC textures and desktops DXT, so the build ships two data files.
+  // An empty mobileDataUrl means the build has only the desktop one.
+  function supportsAstc() {
+    var gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) return false;
+    var supported = !!gl.getExtension('WEBGL_compressed_texture_astc');
+    // browsers limit the number of live WebGL contexts, so give this one back
+    var lose = gl.getExtension('WEBGL_lose_context');
+    if (lose) lose.loseContext();
+    return supported;
+  }
+
+  var config = {
     arguments: [],
     dataUrl: 'Build/Web.data',
+    mobileDataUrl: 'Build/WebMobile.data',
     frameworkUrl: 'Build/Web.framework.js',
     codeUrl: 'Build/Web.wasm',
     streamingAssetsUrl: 'StreamingAssets',
     companyName: 'ItWorks!',
     productName: 'Deal de la Muerta',
-    productVersion: '0.1.25'
-  }, function(progress) {
+    productVersion: '0.2.0'
+  };
+
+  if (window.WGPlatform && window.WGPlatform.isMobile) {
+    // a phone's 3x screen means over twice the pixels of 2x for a difference hard to see on it
+    config.devicePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    if (config.mobileDataUrl && supportsAstc()) config.dataUrl = config.mobileDataUrl;
+  }
+
+  createUnityInstance(document.querySelector('#unity-canvas'), config, function(progress) {
     // feeds the thin bar under the Play button
     if (typeof window.webgameSetProgress === 'function') window.webgameSetProgress(progress);
   }).then(function(unityInstance) {
