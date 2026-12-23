@@ -42,6 +42,13 @@
             return url.pathname;
         }
 
+        // older games keep their builds in GitHub Releases; count them under the path they had on the site
+        var release = /^\/it-works-jam\/it-works-jam\.github\.io\/releases\/download\/[^/]+\/([^/]+\.(?:apk|zip|dmg|exe))$/i
+            .exec(url.pathname);
+        if (url.hostname === 'github.com' && release) {
+            return pagePath().replace(/\/?$/, '/') + 'Builds/' + release[1];
+        }
+
         if (url.hostname === 'testflight.apple.com' && /^\/join\//.test(url.pathname)) {
             return pagePath().replace(/\/?$/, '/') + 'Builds/TestFlight';
         }

@@ -94,12 +94,18 @@ test('build and TestFlight clicks become download events', () => {
     click({ target: { closest: function() { return {
         href: 'https://testflight.apple.com/join/example'
     }; } } });
+    click({ target: { closest: function() { return {
+        href: 'https://github.com/it-works-jam/it-works-jam.github.io/releases/download/jam8/Game.zip'
+    }; } } });
 
     assert.deepEqual(JSON.parse(client.beacons[1].body), {
         event: 'download', path: '/jam8/', target: '/jam8/Builds/Game.apk'
     });
     assert.deepEqual(JSON.parse(client.beacons[2].body), {
         event: 'download', path: '/jam8/', target: '/jam8/Builds/TestFlight'
+    });
+    assert.deepEqual(JSON.parse(client.beacons[3].body), {
+        event: 'download', path: '/jam8/', target: '/jam8/Builds/Game.zip'
     });
 });
 
