@@ -26,14 +26,14 @@
 
   var config = {
     arguments: [],
-    dataUrl: 'Build/Web.data',
-    mobileDataUrl: 'Build/WebMobile.data',
-    frameworkUrl: 'Build/Web.framework.js',
-    codeUrl: 'Build/Web.wasm',
+    dataUrl: 'Build/Web.data.unityweb',
+    mobileDataUrl: 'Build/WebMobile.data.unityweb',
+    frameworkUrl: 'Build/Web.framework.js.unityweb',
+    codeUrl: 'Build/Web.wasm.unityweb',
     streamingAssetsUrl: 'StreamingAssets',
     companyName: 'ItWorks!',
     productName: 'Deal de la Muerta',
-    productVersion: '0.2.0'
+    productVersion: '0.2.4'
   };
 
   if (window.WGPlatform && window.WGPlatform.isMobile) {
