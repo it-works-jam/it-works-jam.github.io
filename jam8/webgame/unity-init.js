@@ -37,8 +37,9 @@
   };
 
   if (window.WGPlatform && window.WGPlatform.isMobile) {
-    // a phone's 3x screen means over twice the pixels of 2x for a difference hard to see on it
-    config.devicePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    // The game already draws its world at 0.8 of the canvas on phones, so a cap of 2 left a 3x screen
+    // with about half the resolution per side and a blurry picture. 3 only trims the 3.5x-4x screens.
+    config.devicePixelRatio = Math.min(window.devicePixelRatio || 1, 3);
     if (config.mobileDataUrl && supportsAstc()) config.dataUrl = config.mobileDataUrl;
   }
 
