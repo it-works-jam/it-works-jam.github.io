@@ -42,7 +42,7 @@
             return url.pathname;
         }
 
-        // older games keep their builds in GitHub Releases; count them under the path they had on the site
+        // the games keep their builds in GitHub Releases; count them under the path they had on the site
         var release = /^\/it-works-jam\/it-works-jam\.github\.io\/releases\/download\/[^/]+\/([^/]+\.(?:apk|zip|dmg|exe))$/i
             .exec(url.pathname);
         if (url.hostname === 'github.com' && release) {
