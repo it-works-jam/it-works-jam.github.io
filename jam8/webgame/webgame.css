@@ -45,16 +45,12 @@ html, body {
     cursor: default !important;
 }
 
-/* Use dynamic viewport units where supported for true mobile full-screen */
+/* Use dynamic viewport units where supported for true mobile full-screen.
+   Not svh: an iOS home-screen app launched in landscape keeps it short by the
+   portrait status bar until the phone is rotated, which leaves a strip under the game */
 @supports (height: 100dvh) {
     #unity-canvas {
         height: 100dvh;
-    }
-}
-
-@supports (height: 100svh) {
-    #unity-canvas {
-        height: 100svh;
     }
 }
 
