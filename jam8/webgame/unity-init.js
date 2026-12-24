@@ -33,7 +33,7 @@
     streamingAssetsUrl: 'StreamingAssets',
     companyName: 'ItWorks!',
     productName: 'Deal de la Muerta',
-    productVersion: '0.2.5'
+    productVersion: '0.2.6'
   };
 
   if (window.WGPlatform && window.WGPlatform.isMobile) {
